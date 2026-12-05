@@ -151,7 +151,7 @@ describe('lab realtime ticks', () => {
       wave: 1,
     } as Room
     assert.equal(currentWave(room), 1)
-    const cfg = waveConfig(1)
+    const cfg = waveConfig(room, 1)
     assert.ok(cfg.pool.length >= 4)
     assert.ok(cfg.pool.includes('green_rna'))
   })
