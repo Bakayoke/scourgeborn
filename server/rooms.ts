@@ -42,7 +42,27 @@ import type {
 const makeCode = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ', 4)
 const DISCONNECT_GRACE_LOBBY_MS = 60_000
 const DISCONNECT_GRACE_PLAYING_MS = 3 * 60_000
-const HOST_TRANSFER_AFTER_MS = 90_000
+const HOST_TRANSFER_AFTER_MS = 3 * 60_000
+
+/** How long a disconnected player keeps their lobby seat (phone locked, app switched). */
+const LOBBY_SEAT_KEEP_MS = 10 * 60_000
+const seatReleaseTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function cancelSeatRelease(key: string) {
+  const t = seatReleaseTimers.get(key)
+  if (t) clearTimeout(t)
+  seatReleaseTimers.delete(key)
+}
+
+function scheduleSeatRelease(key: string, delayMs: number, release: () => void) {
+  cancelSeatRelease(key)
+  const t = setTimeout(() => {
+    seatReleaseTimers.delete(key)
+    release()
+  }, Math.max(0, delayMs))
+  t.unref?.()
+  seatReleaseTimers.set(key, t)
+}
 const ROOM_IDLE_MS = 12 * 60 * 60 * 1000
 const NOTICE_TTL_MS = 45_000
 
@@ -75,6 +95,7 @@ function playerKey(code: string, playerId: string) {
 
 function cancelDisconnectTimer(code: string, playerId: string) {
   const key = playerKey(code, playerId)
+  cancelSeatRelease(key)
   const t = disconnectTimers.get(key)
   if (t) {
     clearTimeout(t)
@@ -607,7 +628,16 @@ export function handleDisconnect(socketId: string) {
       }, Math.max(0, HOST_TRANSFER_AFTER_MS - graceMs))
       hostTimer.unref?.()
     } else if (r.status === 'lobby' || isTerminal(r.status)) {
-      r.players = r.players.filter((x) => x.id !== binding.playerId)
+      // Keep the seat a while longer so a locked phone can come back.
+      scheduleSeatRelease(key, LOBBY_SEAT_KEEP_MS - graceMs, () => {
+        const rr = rooms.get(binding.code)
+        if (!rr || (rr.status !== 'lobby' && !isTerminal(rr.status))) return
+        const pp = rr.players.find((x) => x.id === binding.playerId)
+        if (!pp || pp.connected || pp.socketId) return
+        rr.players = rr.players.filter((x) => x.id !== binding.playerId)
+        touch(rr)
+        onBroadcast?.(rr.code)
+      })
     }
     touch(r)
     onBroadcast?.(r.code)
