@@ -1,3 +1,4 @@
+import { verifySessionToken } from './sessionTokens.js'
 import { customAlphabet } from 'nanoid'
 import {
   MAX_MISSES,
@@ -491,6 +492,7 @@ export async function reconnectSocket(
   code: string,
   playerId: string,
   socketId: string,
+  sessionToken?: unknown,
 ): Promise<Room | { error: string }> {
   const c = code.toUpperCase().trim()
   let room = rooms.get(c)
@@ -501,6 +503,9 @@ export async function reconnectSocket(
   if (!room) return { error: 'Rummet finns inte / Room not found' }
   const player = room.players.find((p) => p.id === playerId)
   if (!player) return { error: 'Spelaren hittades inte / Player not found' }
+  if (!verifySessionToken(room, playerId, sessionToken)) {
+    return { error: 'Sessionen finns inte längre – gå med igen / Session not found – join again' }
+  }
   cancelDisconnectTimer(room.code, playerId)
   evictPlayerSockets(room.code, playerId, socketId)
   player.connected = true
