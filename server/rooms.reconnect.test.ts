@@ -9,7 +9,7 @@ describe('session reconnect', () => {
     const ada = room.players.find((p) => p.name === 'Ada')!
     assert.equal(ada.connected, true)
 
-    await reconnectSocket(room.code, ada.id, 'sock-b-new')
+    await reconnectSocket(room.code, ada.id, 'sock-b-new', room.sessionTokens![ada.id])
     assert.equal(ada.connected, true)
     assert.equal(ada.socketId, 'sock-b-new')
 

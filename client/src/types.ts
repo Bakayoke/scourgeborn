@@ -103,6 +103,8 @@ export type PublicRoom = {
   canStartSolo: boolean
   minPlayersMulti: number
   compactLab: boolean
+  /** Stations nobody online is assigned to — anyone in the lab may work them. */
+  openStations: Station[]
   wave: number
   waveLabel: string
   alert: string | null

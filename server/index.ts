@@ -387,8 +387,7 @@ io.on('connection', (socket) => {
 
 setInterval(() => {
   for (const room of roomsNeedingTick()) {
-    onPhaseTimeout(room)
-    broadcastRoom(room.code)
+    if (onPhaseTimeout(room)) broadcastRoom(room.code)
   }
 }, 250)
 

@@ -1,4 +1,4 @@
-import { verifySessionToken } from './sessionTokens.js'
+import { sessionTokenFor, verifySessionToken } from './sessionTokens.js'
 import { customAlphabet } from 'nanoid'
 import {
   MAX_MISSES,
@@ -16,6 +16,7 @@ import {
   isCompactLab,
   maxMissesForRoom,
   msg,
+  openStations,
   pingStation,
   sendItem,
   synthesize,
@@ -263,6 +264,8 @@ export function restoreRooms(list: Room[]) {
     if (!raw?.code) continue
     if (!('lab' in raw) && !('patients' in raw)) continue
     const room: Room = {
+      // Without these, anyone who knows a player id could rejoin as that player.
+      sessionTokens: raw.sessionTokens ?? {},
       code: raw.code,
       hostId: raw.hostId,
       players: (raw.players ?? []).map((p) => ({
@@ -403,6 +406,8 @@ export function createRoom(
   releaseSocket(socketId)
   rooms.set(code, room)
   socketToPlayer.set(socketId, { code, playerId })
+  // Mint before touch() so the token is part of what gets persisted.
+  sessionTokenFor(room, playerId)
   touch(room)
   return { room, playerId }
 }
@@ -472,6 +477,7 @@ export function joinRoom(
       socketId,
     })
     socketToPlayer.set(socketId, { code: room.code, playerId })
+    sessionTokenFor(room, playerId)
     touch(room)
     return { room, playerId }
   }
@@ -505,6 +511,7 @@ export function joinRoom(
     socketId,
   })
   socketToPlayer.set(socketId, { code: room.code, playerId })
+  sessionTokenFor(room, playerId)
   touch(room)
   return { room, playerId }
 }
@@ -532,6 +539,7 @@ export async function reconnectSocket(
   player.connected = true
   player.socketId = socketId
   socketToPlayer.set(socketId, { code: room.code, playerId })
+  sessionTokenFor(room, playerId)
   touch(room)
   return room
 }
@@ -938,10 +946,14 @@ export function backToLobby(code: string, playerId: string): Room | { error: str
   return room
 }
 
-export function onPhaseTimeout(room: Room) {
-  if (room.status !== 'playing') return
-  tickLab(room)
+/**
+ * Returns whether the room changed. Unchanged rooms are not touched: a game
+ * everyone has left must go idle so that pruneIdleRooms can remove it.
+ */
+export function onPhaseTimeout(room: Room): boolean {
+  if (!tickLab(room)) return false
   touch(room)
+  return true
 }
 
 export function roomsNeedingTick(): Room[] {
@@ -1046,6 +1058,7 @@ export function toPublicRoom(room: Room, viewerId?: string | null): PublicRoom {
     canStartSolo: seated === 1,
     minPlayersMulti: MIN_MULTI_PLAYERS,
     compactLab: isCompactLab(room),
+    openStations: openStations(room),
     wave: room.wave ?? 1,
     waveLabel: waveLabel(room.wave ?? 1, lang),
     alert: alertFresh ? (lang === 'en' ? viewerAlert!.messageEn : viewerAlert!.messageSv) : null,

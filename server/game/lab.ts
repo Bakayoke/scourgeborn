@@ -352,8 +352,19 @@ function effectiveStation(room: Room, playerId: string): Station {
   return room.mode === 'solo' ? state.activeStation : state.assignedStation
 }
 
+/**
+ * Stations whose every assigned player is offline. The rest of the team may work
+ * them until someone is back, so one dropped phone can't make a round unwinnable.
+ */
+export function openStations(room: Room): Station[] {
+  if (room.mode === 'solo' || isCompactLab(room)) return []
+  const staffed = new Set(connectedActiveIds(room).map((id) => room.lab[id]?.assignedStation))
+  return STATIONS.filter((station) => !staffed.has(station))
+}
+
 function atStation(room: Room, playerId: string, station: Station): boolean {
   if (room.mode === 'solo' || isCompactLab(room)) return true
+  if (openStations(room).includes(station)) return true
   return effectiveStation(room, playerId) === station
 }
 
@@ -849,13 +860,14 @@ function maybeAdvanceWave(room: Room) {
   }
 }
 
-export function tickLab(room: Room) {
-  if (room.status !== 'playing') return
-  // Pause simulation while every lab player is disconnected (reconnect blips).
-  if (connectedActiveIds(room).length === 0) return
+/** Advances the game by at most one tick; returns whether anything changed. */
+export function tickLab(room: Room): boolean {
+  if (room.status !== 'playing') return false
+  // Pause simulation while every player is disconnected (reconnect blips).
+  if (connectedActiveIds(room).length === 0) return false
 
   const now = Date.now()
-  if (now - room.lastTickAt < TICK_MS) return
+  if (now - room.lastTickAt < TICK_MS) return false
   room.lastTickAt = now
 
   maybeAdvanceWave(room)
@@ -898,12 +910,12 @@ export function tickLab(room: Room) {
       room.status = 'gameover'
       finalizeSeriesRound(room, false)
       setEvent(room, 'För många misslyckanden — labbet stängs.', 'Too many failures — lab shut down.', 'system')
-      return
+      return true
     }
   }
 
   checkVictory(room)
-  if (room.status !== 'playing') return
+  if (room.status !== 'playing') return true
 
   if (room.patients.length < cfg.maxPatients && now - room.lastSpawnAt >= cfg.spawnMs) {
     if (room.pendingSpecialKind && !room.specialSpawnedThisWave) {
@@ -922,6 +934,7 @@ export function tickLab(room: Room) {
     }
     room.lastSpawnAt = now
   }
+  return true
 }
 
 export function waveLabel(wave: number, lang: Lang) {
