@@ -3580,6 +3580,10 @@ input:focus {
   background: color-mix(in srgb, var(--station-color, var(--blight)) 8%, var(--panel));
 }
 
+.workstation > .station-panel {
+  margin-top: 0.75rem;
+}
+
 .station-panel h3 {
   margin: 0 0 0.6rem;
   font-size: 0.95rem;

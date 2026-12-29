@@ -781,39 +781,20 @@ function SoloLabView({
   )
 }
 
-function MultiWorkstation({
+function StationControls({
+  station,
   room,
   lang,
-  playerId,
-  feedback,
   onAction,
 }: {
+  station: Station
   room: PublicRoom
   lang: Lang
-  playerId: string
-  feedback: string | null
   onAction: (action: string, data?: Record<string, unknown>) => void
 }) {
   const ui = t(lang)
-  const station = room.yourActiveStation
-  const sv = STATION_VISUALS[station]
-  const others = room.players.filter((p) => !p.spectator && p.id !== playerId && p.connected)
-  const canDeliver = Boolean(
-    room.itemInHand && room.patients.some((p) => patientAcceptsItem(p, room.itemInHand!)),
-  )
-  const pings = PING_BY_STATION[station]
-  const [customYell, setCustomYell] = useState('')
-
   return (
-    <div className="workstation" style={{ '--station-color': sv.color } as CSSProperties}>
-      <h2>
-        <span className="station-icon">{sv.icon}</span> {stationShort(station, lang)}
-      </h2>
-      <p className="coach-line">{stationCoach(station, lang)}</p>
-      <p className="station-hint">{stationHint(station, lang)}</p>
-      <HandBar room={room} lang={lang} canDeliver={canDeliver} onAction={onAction} />
-      {feedback && <p className="feedback-banner">{feedback}</p>}
-
+    <>
       {station === 'extractor' && <ExtractButtons lang={lang} onAction={onAction} />}
 
       {station === 'synthesizer' && (
@@ -844,6 +825,57 @@ function MultiWorkstation({
           </div>
         </div>
       )}
+    </>
+  )
+}
+
+function MultiWorkstation({
+  room,
+  lang,
+  playerId,
+  feedback,
+  onAction,
+}: {
+  room: PublicRoom
+  lang: Lang
+  playerId: string
+  feedback: string | null
+  onAction: (action: string, data?: Record<string, unknown>) => void
+}) {
+  const ui = t(lang)
+  const station = room.yourActiveStation
+  const sv = STATION_VISUALS[station]
+  const others = room.players.filter((p) => !p.spectator && p.id !== playerId && p.connected)
+  const canDeliver = Boolean(
+    room.itemInHand && room.patients.some((p) => patientAcceptsItem(p, room.itemInHand!)),
+  )
+  const pings = PING_BY_STATION[station]
+  const openStations = (room.openStations ?? []).filter((open) => open !== station)
+  const [customYell, setCustomYell] = useState('')
+
+  return (
+    <div className="workstation" style={{ '--station-color': sv.color } as CSSProperties}>
+      <h2>
+        <span className="station-icon">{sv.icon}</span> {stationShort(station, lang)}
+      </h2>
+      <p className="coach-line">{stationCoach(station, lang)}</p>
+      <p className="station-hint">{stationHint(station, lang)}</p>
+      <HandBar room={room} lang={lang} canDeliver={canDeliver} onAction={onAction} />
+      {feedback && <p className="feedback-banner">{feedback}</p>}
+
+      <StationControls station={station} room={room} lang={lang} onAction={onAction} />
+
+      {openStations.map((open) => (
+        <section
+          key={open}
+          className="station-panel"
+          style={{ '--station-color': STATION_VISUALS[open].color } as CSSProperties}
+        >
+          <h3>{STATION_VISUALS[open].icon} {stationShort(open, lang)}</h3>
+          <p className="station-hint">{ui.coverStation}</p>
+          <StationControls station={open} room={room} lang={lang} onAction={onAction} />
+        </section>
+      ))}
 
       {room.itemInHand && others.length > 0 && (
         <div className="send-row">
